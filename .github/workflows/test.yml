@@ -10,7 +10,7 @@ on:
       blazium_ref:
         description: "Blazium engine git ref (branch, tag, or SHA)"
         required: false
-        default: "fix/justamcp-catalog-4.3"
+        default: "feat/justamcp-platform-expansion-4.3"
         type: string
 
 concurrency:
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: blazium-games/blazium
-          ref: ${{ github.event.inputs.blazium_ref || 'fix/justamcp-catalog-4.3' }}
+          ref: ${{ github.event.inputs.blazium_ref || 'feat/justamcp-platform-expansion-4.3' }}
           path: blazium
           submodules: recursive
 

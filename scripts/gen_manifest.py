@@ -1,23 +1,72 @@
+"""Regenerate tests/mcp_tool_manifest.json from the engine's JustAMCP tool sources.
+
+Usage:
+    python scripts/gen_manifest.py --engine-dir <path-to-blazium-checkout>
+
+The engine directory is the root of a Blazium checkout that contains
+modules/justamcp/tools/*.cpp. Every add_schema("<name>") call is attributed to
+the most recent current_category = "<name>" marker seen in the same file, or to
+"meta" when no marker has been seen yet.
+"""
+
+import argparse
 import json
 import re
 from pathlib import Path
 
-CPP = Path(__file__).resolve().parents[2] / "blazium" / "modules" / "justamcp" / "tools" / "justamcp_tool_executor.cpp"
-OUT = Path(__file__).resolve().parents[1] / "tests" / "mcp_tool_manifest.json"
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = SCRIPT_DIR.parent
+OUT = PROJECT_DIR / "tests" / "mcp_tool_manifest.json"
 
-text = CPP.read_text(encoding="utf-8")
-cat = ""
-manifest = {}
-for line in text.splitlines():
-    m = re.search(r'current_category = "([^"]+)"', line)
-    if m:
-        cat = m.group(1)
-    m = re.search(r'add_schema\("([^"]+)"', line)
-    if m:
-        name = m.group(1)
-        key = cat or "meta"
-        manifest.setdefault(key, []).append(name)
+CATEGORY_RE = re.compile(r'current_category\s*=\s*"([^"]+)"')
+SCHEMA_RE = re.compile(r'add_schema\("([^"]+)"')
 
-total = sum(len(v) for v in manifest.values())
-print(f"categories={len(manifest)} tools={total}")
-OUT.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+def collect(tools_dir: Path) -> dict:
+    manifest: dict[str, list[str]] = {}
+    for cpp in sorted(tools_dir.glob("*.cpp")):
+        category = ""
+        for line in cpp.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = CATEGORY_RE.search(line)
+            if match:
+                category = match.group(1)
+            match = SCHEMA_RE.search(line)
+            if match:
+                key = category or "meta"
+                bucket = manifest.setdefault(key, [])
+                if match.group(1) not in bucket:
+                    bucket.append(match.group(1))
+    return manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-dir", required=True, type=Path)
+    parser.add_argument("--check", action="store_true", help="Fail if the committed manifest differs")
+    args = parser.parse_args()
+
+    tools_dir = args.engine_dir / "modules" / "justamcp" / "tools"
+    if not tools_dir.is_dir():
+        print(f"error: {tools_dir} does not exist")
+        return 1
+
+    manifest = collect(tools_dir)
+    total = sum(len(v) for v in manifest.values())
+    print(f"categories={len(manifest)} tools={total}")
+
+    rendered = json.dumps(manifest, indent=2) + "\n"
+    if args.check:
+        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        if current != rendered:
+            print("error: tests/mcp_tool_manifest.json is out of date; rerun without --check")
+            return 1
+        print("manifest is up to date")
+        return 0
+
+    OUT.write_text(rendered, encoding="utf-8")
+    print(f"wrote {OUT}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

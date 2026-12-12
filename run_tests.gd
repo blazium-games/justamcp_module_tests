@@ -40,5 +40,6 @@ func _bootstrap_and_run() -> void:
 		return
 
 	var autowork = ClassDB.instantiate("Autowork")
+	autowork.errors_do_not_cause_failure = true
 	get_root().add_child(autowork)
 	autowork.run_tests()

@@ -36,8 +36,7 @@ func test_execute_tool_delegates_and_blocks_nested_batch() -> void:
 		],
 		"stop_on_error": false,
 	})
-	assert_true(batch.get("ok", false), "batch_execute should return an aggregate result")
-	assert_eq(batch.get("count", 0), 2, "batch_execute should evaluate both steps when stop_on_error=false")
-	assert_eq(batch.get("completed", 0), 1, "Nested batch step should not count as completed")
+	assert_false(batch.get("ok", true), "batch_execute should reject nested batch_execute during pre-validation")
+	assert_true(str(batch.get("error", "")).to_lower().contains("batch_execute") or str(batch.get("errors", "")).to_lower().contains("batch_execute"), "Nested batch rejection should name batch_execute")
 
 	adapter.cleanup()

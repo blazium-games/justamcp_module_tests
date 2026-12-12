@@ -50,7 +50,7 @@ jobs:
 
       - name: Build editor with tests
         working-directory: blazium
-        run: python -m SCons platform=windows target=editor tests=yes module_justamcp_enabled=yes module_autowork_enabled=yes -j4
+        run: python -m SCons platform=windows target=editor tests=yes accesskit=no d3d12=no module_justamcp_enabled=yes module_autowork_enabled=yes -j4
 
       - name: Export editor paths
         shell: pwsh

@@ -55,7 +55,9 @@ jobs:
       - name: Export editor paths
         shell: pwsh
         run: |
-          $exe = Resolve-Path "blazium/bin/blazium.windows.editor.tests.x86_64.console.exe"
+          $exe = Get-ChildItem -Path "blazium/bin" -Filter "blazium.windows.editor*.exe" | Sort-Object { if ($_.Name -match 'console') { 0 } else { 1 } } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem -Path "blazium/bin" | Out-String | Write-Host; throw "Windows editor binary not found under blazium/bin" }
+          $exe = $exe.FullName
           Write-Host "Using editor: $exe"
           "BLAZIUM_EXE=$exe" >> $env:GITHUB_ENV
           "TEST_PROJECT=$($env:GITHUB_WORKSPACE)" >> $env:GITHUB_ENV

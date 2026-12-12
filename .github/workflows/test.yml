@@ -34,6 +34,13 @@ jobs:
           path: blazium
           submodules: recursive
 
+      - name: Keep engine checkout out of the project scan
+        shell: pwsh
+        run: |
+          # The engine checkout lives inside the test project folder. Without
+          # .gdignore the editor scans its build objects on import and stalls.
+          New-Item -ItemType File -Force -Path blazium/.gdignore | Out-Null
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -64,6 +71,7 @@ jobs:
 
       - name: Import project resources
         shell: pwsh
+        timeout-minutes: 20
         run: |
           & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT --import --quit
           if ($LASTEXITCODE -ne 0) {
@@ -72,6 +80,7 @@ jobs:
 
       - name: Run JustAMCP suites
         shell: pwsh
+        timeout-minutes: 30
         run: |
           New-Item -ItemType Directory -Force -Path results | Out-Null
           & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT -s run_tests.gd

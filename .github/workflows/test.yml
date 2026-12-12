@@ -10,7 +10,7 @@ on:
       blazium_ref:
         description: "Blazium engine git ref (branch, tag, or SHA)"
         required: false
-        default: "feat/justamcp-platform-expansion-4.3"
+        default: "fix/justamcp-catalog-4.3"
         type: string
 
 concurrency:
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: blazium-games/blazium
-          ref: ${{ github.event.inputs.blazium_ref || 'feat/justamcp-platform-expansion-4.3' }}
+          ref: ${{ github.event.inputs.blazium_ref || 'fix/justamcp-catalog-4.3' }}
           path: blazium
           submodules: recursive
 
@@ -62,11 +62,19 @@ jobs:
           "BLAZIUM_EXE=$exe" >> $env:GITHUB_ENV
           "TEST_PROJECT=$($env:GITHUB_WORKSPACE)" >> $env:GITHUB_ENV
 
+      - name: Import project resources
+        shell: pwsh
+        run: |
+          & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT --import --quit
+          if ($LASTEXITCODE -ne 0) {
+            throw "Project import failed with exit code $LASTEXITCODE"
+          }
+
       - name: Run JustAMCP suites
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path results | Out-Null
-          & $env:BLAZIUM_EXE --headless --path $env:TEST_PROJECT -s run_tests.gd
+          & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT -s run_tests.gd
           if ($LASTEXITCODE -ne 0) {
             throw "JustAMCP runner failed with exit code $LASTEXITCODE"
           }

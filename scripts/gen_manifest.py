@@ -21,17 +21,28 @@ OUT = PROJECT_DIR / "tests" / "mcp_tool_manifest.json"
 CATEGORY_RE = re.compile(r'current_category\s*=\s*"([^"]+)"')
 SCHEMA_RE = re.compile(r'add_schema\("([^"]+)"')
 
+# Schemas inside these preprocessor guards are only registered when the optional
+# module is compiled in, so the default test build does not expose them.
+OPTIONAL_GUARDS = frozenset({"MODULE_MULTIUSER_EDITOR_ENABLED"})
+
 
 def collect(tools_dir: Path) -> dict:
     manifest: dict[str, list[str]] = {}
     for cpp in sorted(tools_dir.glob("*.cpp")):
         category = ""
+        # One entry per open #if/#ifdef: True when that block is an optional guard.
+        guard_stack: list[bool] = []
         for line in cpp.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#ifdef ") or stripped.startswith("#ifndef ") or stripped.startswith("#if "):
+                guard_stack.append(stripped.split()[1] in OPTIONAL_GUARDS)
+            elif stripped.startswith("#endif") and guard_stack:
+                guard_stack.pop()
             match = CATEGORY_RE.search(line)
             if match:
                 category = match.group(1)
             match = SCHEMA_RE.search(line)
-            if match:
+            if match and not any(guard_stack):
                 key = category or "meta"
                 bucket = manifest.setdefault(key, [])
                 if match.group(1) not in bucket:

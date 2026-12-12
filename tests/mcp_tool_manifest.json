@@ -77,12 +77,6 @@
     "networking_setup_sync",
     "networking_get_info"
   ],
-  "multiuser_tools": [
-    "multiuser_get_status",
-    "multiuser_send_chat",
-    "multiuser_kick_peer",
-    "multiuser_trigger_autowork"
-  ],
   "spatial_tools": [
     "spatial_analyze_layout",
     "spatial_suggest_placement",
@@ -143,7 +137,6 @@
     "scene_get_current",
     "scene_list_open",
     "scene_set_current",
-    "scene_reload",
     "scene_duplicate_file",
     "scene_close",
     "add_node",

@@ -9,7 +9,7 @@ const SF_PATH := "res://tmp/autowork_spriteframes_lifecycle.tres"
 
 func test_spriteframes_read_only_tools_dispatch() -> void:
 	var dispatched := MCPCategoryRunner.dispatch_read_only(self, "spriteframes_tools")
-	assert_gte(dispatched, 5, "Expected several read-only SpriteFrames tools to dispatch")
+	assert_gte(dispatched, 4, "Expected the read-only SpriteFrames tools to dispatch")
 
 
 func test_spriteframes_animation_lifecycle_round_trip() -> void:

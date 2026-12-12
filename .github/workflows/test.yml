@@ -43,7 +43,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Install SCons
-        run: python -m pip install scons
+        run: python -m pip install scons zstandard
 
       - name: Verify tool manifest matches engine sources
         run: python scripts/gen_manifest.py --engine-dir blazium --check

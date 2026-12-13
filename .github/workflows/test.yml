@@ -83,9 +83,33 @@ jobs:
         timeout-minutes: 30
         run: |
           New-Item -ItemType Directory -Force -Path results | Out-Null
-          & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT -s run_tests.gd
-          if ($LASTEXITCODE -ne 0) {
-            throw "JustAMCP runner failed with exit code $LASTEXITCODE"
+          $logOut = "results/justamcp_stdout.log"
+          $logErr = "results/justamcp_stderr.log"
+          $proc = Start-Process -FilePath $env:BLAZIUM_EXE -ArgumentList @("--headless", "--editor", "--path", $env:TEST_PROJECT, "-s", "run_tests.gd") -NoNewWindow -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+          $summarySeenAt = $null
+          while (-not $proc.HasExited) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $logOut) -and ($null -eq $summarySeenAt)) {
+              $txt = Get-Content $logOut -Raw -ErrorAction SilentlyContinue
+              if ($txt -and $txt.Contains("AUTOWORK TEST SUMMARY")) {
+                $summarySeenAt = Get-Date
+              }
+            }
+            if ($null -ne $summarySeenAt -and ((Get-Date) - $summarySeenAt).TotalSeconds -ge 15) {
+              Write-Host "Headless editor did not exit within 15s after AUTOWORK TEST SUMMARY; terminating."
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              break
+            }
+          }
+          $proc.WaitForExit(5000) | Out-Null
+          if (Test-Path $logOut) { Get-Content $logOut }
+          if (Test-Path $logErr) { Get-Content $logErr }
+          $outText = if (Test-Path $logOut) { Get-Content $logOut -Raw } else { "" }
+          if (-not $outText.Contains("AUTOWORK TEST SUMMARY")) {
+            throw "JustAMCP runner did not produce AUTOWORK TEST SUMMARY (exit=$($proc.ExitCode))"
+          }
+          if ($outText -notmatch 'Failing Asserts:\s*(None!|0)\b') {
+            throw "JustAMCP runner reported failing asserts"
           }
 
       - name: Upload results

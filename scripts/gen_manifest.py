@@ -23,7 +23,13 @@ SCHEMA_RE = re.compile(r'add_schema\("([^"]+)"')
 
 # Schemas inside these preprocessor guards are only registered when the optional
 # module is compiled in, so the default test build does not expose them.
-OPTIONAL_GUARDS = frozenset({"MODULE_MULTIUSER_EDITOR_ENABLED"})
+OPTIONAL_GUARDS = frozenset({
+    "MODULE_MULTIUSER_EDITOR_ENABLED",
+    "MODULE_AI_CONTEXT_ENABLED",
+    "MODULE_AI_CONTROLLER_ENABLED",
+    "MODULE_LLAMA_CPP_ENABLED",
+    "MODULE_SHERPA_ONNX_ENABLED",
+})
 
 
 def collect(tools_dir: Path) -> dict:
@@ -53,6 +59,7 @@ def collect(tools_dir: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine-dir", required=True, type=Path)
+    parser.add_argument("--manifest", type=Path, default=OUT, help="Path to manifest JSON file")
     parser.add_argument("--check", action="store_true", help="Fail if the committed manifest differs")
     args = parser.parse_args()
 
@@ -67,15 +74,15 @@ def main() -> int:
 
     rendered = json.dumps(manifest, indent=2) + "\n"
     if args.check:
-        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        current = args.manifest.read_text(encoding="utf-8") if args.manifest.exists() else ""
         if current != rendered:
-            print("error: tests/mcp_tool_manifest.json is out of date; rerun without --check")
+            print(f"error: {args.manifest} is out of date; rerun without --check")
             return 1
         print("manifest is up to date")
         return 0
 
-    OUT.write_text(rendered, encoding="utf-8")
-    print(f"wrote {OUT}")
+    args.manifest.write_text(rendered, encoding="utf-8")
+    print(f"wrote {args.manifest}")
     return 0
 
 

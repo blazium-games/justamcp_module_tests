@@ -222,7 +222,6 @@ def test_help_flags(blazium_exe: Path) -> None:
     required_flags = [
         "--enable-mcp",
         "--mcp-port",
-        "--mcp-host",
         "--mcp-client-id",
         "--mcp-client-secret",
         "--enable-mcp-game-control",

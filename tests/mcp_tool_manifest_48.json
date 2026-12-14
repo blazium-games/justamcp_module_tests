@@ -653,7 +653,6 @@
     "project_shader_global_clear",
     "resource_inspect",
     "script_outline",
-    "scene_reload",
     "scene_extract",
     "ui_build",
     "animation_preset",

@@ -15,10 +15,11 @@ import json
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 
 def find_free_port() -> int:
@@ -39,20 +40,37 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def wait_for_server(port: int, proc: subprocess.Popen[bytes], timeout: float = 60.0) -> None:
+def _read_log_tail(log_file: IO[bytes] | None) -> str:
+    if log_file is None:
+        return ""
+    try:
+        log_file.flush()
+        log_file.seek(0)
+        return log_file.read().decode("utf-8", "replace")[-2000:]
+    except OSError:
+        return ""
+
+
+def wait_for_server(
+    port: int,
+    proc: subprocess.Popen[bytes],
+    timeout: float = 120.0,
+    log_file: IO[bytes] | None = None,
+) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            out, err = proc.communicate(timeout=5)
             raise RuntimeError(
                 f"Blazium exited prematurely with code {proc.returncode}\n"
-                f"STDOUT:\n{out.decode('utf-8', 'replace')[-2000:]}\n"
-                f"STDERR:\n{err.decode('utf-8', 'replace')[-2000:]}"
+                f"OUTPUT:\n{_read_log_tail(log_file)}"
             )
         if is_port_open("127.0.0.1", port, timeout=0.3):
             return
         time.sleep(0.25)
-    raise TimeoutError(f"Timed out waiting for MCP server on 127.0.0.1:{port}")
+    raise TimeoutError(
+        f"Timed out waiting for MCP server on 127.0.0.1:{port}\n"
+        f"OUTPUT:\n{_read_log_tail(log_file)}"
+    )
 
 
 def stop_proc(proc: subprocess.Popen[bytes]) -> None:
@@ -237,6 +255,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
     port = find_free_port()
     game_port = find_free_port()
     print(f"[TEST] Launching headless editor on MCP port={port}, game_port={game_port}")
+    log_file = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         [
             str(blazium_exe),
@@ -250,11 +269,11 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             "--mcp-game-port",
             str(game_port),
         ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
     )
     try:
-        wait_for_server(port, proc, timeout=90.0)
+        wait_for_server(port, proc, timeout=120.0, log_file=log_file)
         # Allow editor plugin + headless executor wiring to finish its initial frame.
         time.sleep(1.5)
 
@@ -539,6 +558,7 @@ def test_oauth_cli_and_no_project_godot_leak(blazium_exe: Path, project_dir: Pat
     csec = "ci_transient_client_secret_value"
 
     print(f"[TEST] OAuth 3-header matrix + project.godot non-mutation on port={port}")
+    log_file = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         [
             str(blazium_exe),
@@ -554,11 +574,11 @@ def test_oauth_cli_and_no_project_godot_leak(blazium_exe: Path, project_dir: Pat
             "--mcp-client-secret",
             csec,
         ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
     )
     try:
-        wait_for_server(port, proc, timeout=90.0)
+        wait_for_server(port, proc, timeout=120.0, log_file=log_file)
         time.sleep(1.0)
 
         # Unauthenticated request must return 401

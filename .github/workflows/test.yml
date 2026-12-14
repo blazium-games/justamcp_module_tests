@@ -1,0 +1,121 @@
+name: JustAMCP Module Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      blazium_ref:
+        description: "Blazium engine git ref (branch, tag, or SHA)"
+        required: false
+        default: "blazium-dev"
+        type: string
+
+concurrency:
+  group: justamcp-module-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  justamcp:
+    name: Build editor and run JustAMCP suites
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout test project
+        uses: actions/checkout@v4
+
+      - name: Checkout Blazium engine
+        uses: actions/checkout@v4
+        with:
+          repository: blazium-games/blazium
+          ref: ${{ github.event.inputs.blazium_ref || 'blazium-dev' }}
+          path: blazium
+          submodules: recursive
+
+      - name: Keep engine checkout out of the project scan
+        shell: pwsh
+        run: |
+          # The engine checkout lives inside the test project folder. Without
+          # .gdignore the editor scans its build objects on import and stalls.
+          New-Item -ItemType File -Force -Path blazium/.gdignore | Out-Null
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install SCons
+        run: python -m pip install scons zstandard
+
+      - name: Verify tool manifest matches engine sources
+        run: python scripts/gen_manifest.py --engine-dir blazium --check
+
+      - name: Build editor with tests
+        working-directory: blazium
+        run: python -m SCons platform=windows target=editor tests=yes accesskit=no d3d12=no module_justamcp_enabled=yes module_autowork_enabled=yes -j4
+
+      - name: Export editor paths
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "blazium/bin" -Filter "blazium.windows.editor*.exe" | Sort-Object { if ($_.Name -match 'console') { 0 } else { 1 } } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem -Path "blazium/bin" | Out-String | Write-Host; throw "Windows editor binary not found under blazium/bin" }
+          $exe = $exe.FullName
+          Write-Host "Using editor: $exe"
+          "BLAZIUM_EXE=$exe" >> $env:GITHUB_ENV
+          "TEST_PROJECT=$($env:GITHUB_WORKSPACE)" >> $env:GITHUB_ENV
+
+      - name: Import project resources
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          & $env:BLAZIUM_EXE --headless --editor --path $env:TEST_PROJECT --import --quit
+          if ($LASTEXITCODE -ne 0) {
+            throw "Project import failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Run JustAMCP suites
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          $logOut = "results/justamcp_stdout.log"
+          $logErr = "results/justamcp_stderr.log"
+          $proc = Start-Process -FilePath $env:BLAZIUM_EXE -ArgumentList @("--headless", "--editor", "--path", $env:TEST_PROJECT, "-s", "run_tests.gd") -NoNewWindow -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+          $summarySeenAt = $null
+          while (-not $proc.HasExited) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $logOut) -and ($null -eq $summarySeenAt)) {
+              $txt = Get-Content $logOut -Raw -ErrorAction SilentlyContinue
+              if ($txt -and $txt.Contains("AUTOWORK TEST SUMMARY")) {
+                $summarySeenAt = Get-Date
+              }
+            }
+            if ($null -ne $summarySeenAt -and ((Get-Date) - $summarySeenAt).TotalSeconds -ge 15) {
+              Write-Host "Headless editor did not exit within 15s after AUTOWORK TEST SUMMARY; terminating."
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              break
+            }
+          }
+          $proc.WaitForExit(5000) | Out-Null
+          if (Test-Path $logOut) { Get-Content $logOut }
+          if (Test-Path $logErr) { Get-Content $logErr }
+          $outText = if (Test-Path $logOut) { Get-Content $logOut -Raw } else { "" }
+          if (-not $outText.Contains("AUTOWORK TEST SUMMARY")) {
+            throw "JustAMCP runner did not produce AUTOWORK TEST SUMMARY (exit=$($proc.ExitCode))"
+          }
+          if ($outText -notmatch 'Failing Asserts:\s*(None!|0)(\r?\n|$)') {
+            throw "JustAMCP runner reported failing asserts"
+          }
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: justamcp-results
+          path: results/
+          if-no-files-found: ignore

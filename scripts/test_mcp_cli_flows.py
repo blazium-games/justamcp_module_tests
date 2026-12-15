@@ -505,7 +505,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
         # Untrusted Host header
         bad_host_sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
         bad_host_sock.sendall(
-            f"POST /mcp HTTP/1.1\r\nHost: evil.example:{port}\r\nContent-Length: 2\r\n\r\n{{}}".encode("ascii")
+            f"POST /mcp HTTP/1.1\r\nHost: evil.example:{port}\r\nX-Client-Id: {cid}\r\nX-Client-Secret: {csec}\r\nContent-Length: 2\r\n\r\n{{}}".encode("ascii")
         )
         bad_host_resp = bad_host_sock.recv(1024).decode("ascii", errors="replace")
         bad_host_sock.close()

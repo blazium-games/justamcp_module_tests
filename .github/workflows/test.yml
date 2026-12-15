@@ -10,7 +10,7 @@ on:
       blazium_ref:
         description: "Blazium engine git ref (branch, tag, or SHA)"
         required: false
-        default: "blazium-dev"
+        default: ""
         type: string
 
 concurrency:
@@ -19,9 +19,17 @@ concurrency:
 
 jobs:
   justamcp:
-    name: Build editor and run JustAMCP suites
+    name: Build editor and run JustAMCP suites (${{ matrix.blazium_branch }})
     runs-on: windows-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - blazium_branch: blazium-dev
+            manifest_path: tests/mcp_tool_manifest.json
+          - blazium_branch: blazium_4.8
+            manifest_path: tests/mcp_tool_manifest_48.json
     steps:
       - name: Checkout test project
         uses: actions/checkout@v4
@@ -30,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: blazium-games/blazium
-          ref: ${{ github.event.inputs.blazium_ref || 'blazium-dev' }}
+          ref: ${{ github.event.inputs.blazium_ref || matrix.blazium_branch }}
           path: blazium
           submodules: recursive
 
@@ -53,7 +61,7 @@ jobs:
         run: python -m pip install scons zstandard
 
       - name: Verify tool manifest matches engine sources
-        run: python scripts/gen_manifest.py --engine-dir blazium --check
+        run: python scripts/gen_manifest.py --engine-dir blazium --manifest ${{ matrix.manifest_path }} --check
 
       - name: Build editor with tests
         working-directory: blazium
@@ -78,7 +86,7 @@ jobs:
             throw "Project import failed with exit code $LASTEXITCODE"
           }
 
-      - name: Run JustAMCP suites
+      - name: Run JustAMCP Autowork suites
         shell: pwsh
         timeout-minutes: 30
         run: |
@@ -112,10 +120,16 @@ jobs:
             throw "JustAMCP runner reported failing asserts"
           }
 
+      - name: Run JustAMCP external CLI E2E flows
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          python scripts/test_mcp_cli_flows.py --blazium-exe $env:BLAZIUM_EXE --project-dir $env:TEST_PROJECT
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: justamcp-results
+          name: justamcp-results-${{ matrix.blazium_branch }}
           path: results/
           if-no-files-found: ignore

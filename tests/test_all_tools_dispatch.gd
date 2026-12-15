@@ -12,7 +12,10 @@ func test_manifest_matches_live_tool_catalog() -> void:
 	for schema in schemas:
 		live[str(schema.get("name", ""))] = true
 
-	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/mcp_tool_manifest.json"))
+	var manifest_path := "res://tests/mcp_tool_manifest.json"
+	if int(Engine.get_version_info().get("minor", 3)) >= 8 and FileAccess.file_exists("res://tests/mcp_tool_manifest_48.json"):
+		manifest_path = "res://tests/mcp_tool_manifest_48.json"
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
 	assert_not_null(manifest)
 	var expected := 0
 	for category in manifest.keys():

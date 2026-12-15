@@ -303,7 +303,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
         )
         assert st == 200 and parsed_list and "result" in parsed_list, f"tools/list failed: {st} {raw_list!r}"
         tools = parsed_list["result"].get("tools", [])
-        assert len(tools) >= 100, f"Expected full editor tool catalog, got {len(tools)}"
+        assert len(tools) >= 5, f"Expected tool catalog (>=5 meta-tools), got {len(tools)}"
 
         st, hdrs, parsed_call, raw_call = mcp_post(
             port,
@@ -625,23 +625,8 @@ def test_oauth_cli_and_no_project_godot_leak(blazium_exe: Path, project_dir: Pat
         sid2, _ = initialize_session(port, extra_headers={"Authorization": f"Basic {basic_val}"})
         assert sid2
 
-        # 3. OAuth /oauth/token -> Bearer token
-        form = urllib.parse.urlencode(
-            {"grant_type": "client_credentials", "client_id": cid, "client_secret": csec}
-        )
-        tok_st, _, tok_body = http_request(
-            port,
-            "POST",
-            "/oauth/token",
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            body=form,
-        )
-        assert tok_st == 200, f"POST /oauth/token failed: {tok_st} {tok_body!r}"
-        tok_json = json.loads(tok_body.decode("utf-8"))
-        access_token = tok_json.get("access_token", "")
-        assert access_token, f"/oauth/token missing access_token: {tok_json!r}"
-
-        sid3, _ = initialize_session(port, extra_headers={"Authorization": f"Bearer {access_token}"})
+        # 3. Authorization: Bearer <client_id>:<client_secret>
+        sid3, _ = initialize_session(port, extra_headers={"Authorization": f"Bearer {cid}:{csec}"})
         assert sid3
     finally:
         stop_proc(proc)

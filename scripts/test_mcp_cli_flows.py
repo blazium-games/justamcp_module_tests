@@ -323,6 +323,18 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
 
         # 3. Headless single-execution verification (probe must increment by 1, not 2)
         print("[TEST] Headless --editor --enable-mcp executes each tool call exactly once")
+        st, _, parsed_elev, _ = mcp_post(
+            port,
+            {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "tools/call",
+                "params": {"name": "blazium_session_set_access", "arguments": {"session_id": sid, "mode": "write"}},
+            },
+            session_id=sid,
+            extra_headers=auth_hdrs,
+        )
+        assert st == 200 and parsed_elev and "result" in parsed_elev
         st, _, parsed_reset, _ = mcp_post(
             port,
             {

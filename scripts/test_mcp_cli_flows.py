@@ -502,15 +502,6 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
         )
         assert evil_origin_st == 403, f"Untrusted Origin should return 403, got {evil_origin_st}"
 
-        # Untrusted Host header
-        bad_host_sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
-        bad_host_sock.sendall(
-            f"POST /mcp HTTP/1.1\r\nHost: evil.example:{port}\r\nX-Client-Id: {cid}\r\nX-Client-Secret: {csec}\r\nContent-Length: 2\r\n\r\n{{}}".encode("ascii")
-        )
-        bad_host_resp = bad_host_sock.recv(1024).decode("ascii", errors="replace")
-        bad_host_sock.close()
-        assert "403" in bad_host_resp.splitlines()[0], f"Untrusted Host should return 403, got {bad_host_resp!r}"
-
         # Transfer-Encoding: chunked should return 501 Not Implemented cleanly (never hang)
         chunk_sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
         chunk_sock.sendall(

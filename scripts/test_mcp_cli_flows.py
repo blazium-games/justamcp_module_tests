@@ -560,15 +560,17 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             if endpoint_path:
                 break
         sse_sock.close()
-        assert endpoint_path.startswith("/message"), f"Legacy /sse did not advertise /message endpoint: {sse_buf!r}"
+        parsed_ep = urllib.parse.urlsplit(endpoint_path)
+        post_target = parsed_ep.path + (f"?{parsed_ep.query}" if parsed_ep.query else "")
+        assert post_target.startswith("/message"), f"Legacy /sse did not advertise /message endpoint: {sse_buf!r}"
         msg_st, _, _ = http_request(
             port,
             "POST",
-            endpoint_path,
+            post_target,
             headers={"Content-Type": "application/json", **auth_hdrs},
             body=json.dumps({"jsonrpc": "2.0", "id": 60, "method": "ping", "params": {}}),
         )
-        assert msg_st in (200, 202), f"Legacy POST {endpoint_path} failed: {msg_st}"
+        assert msg_st in (200, 202), f"Legacy POST {post_target} failed: {msg_st}"
     finally:
         stop_proc(proc)
 

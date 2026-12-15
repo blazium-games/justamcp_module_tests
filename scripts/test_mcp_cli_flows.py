@@ -254,6 +254,9 @@ def test_help_flags(blazium_exe: Path) -> None:
 def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
     port = find_free_port()
     game_port = find_free_port()
+    cid = "ci_default_id"
+    csec = "ci_default_secret"
+    auth_hdrs = {"X-Client-Id": cid, "X-Client-Secret": csec}
     print(f"[TEST] Launching headless editor on MCP port={port}, game_port={game_port}")
     log_file = tempfile.TemporaryFile()
     proc = subprocess.Popen(
@@ -268,6 +271,10 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             str(port),
             "--mcp-game-port",
             str(game_port),
+            "--mcp-client-id",
+            cid,
+            "--mcp-client-secret",
+            csec,
         ],
         stdout=log_file,
         stderr=subprocess.STDOUT,
@@ -285,12 +292,13 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
 
         # 2. Exact bug-report Streamable HTTP SSE flow (must reach clean EOF without hanging)
         print("[TEST] Streamable HTTP SSE tools/list + tools/call reaches clean EOF")
-        sid, _ = initialize_session(port, accept="application/json, text/event-stream")
+        sid, _ = initialize_session(port, accept="application/json, text/event-stream", extra_headers=auth_hdrs)
         st, _, parsed_list, raw_list = mcp_post(
             port,
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             session_id=sid,
             accept="application/json, text/event-stream",
+            extra_headers=auth_hdrs,
             timeout=15.0,
         )
         assert st == 200 and parsed_list and "result" in parsed_list, f"tools/list failed: {st} {raw_list!r}"
@@ -307,6 +315,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             },
             session_id=sid,
             accept="application/json, text/event-stream",
+            extra_headers=auth_hdrs,
             timeout=15.0,
         )
         assert st == 200, f"SSE tools/call failed: {st} {raw_call!r}"
@@ -323,6 +332,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "params": {"name": "blazium_agent_probe_reset", "arguments": {}},
             },
             session_id=sid,
+            extra_headers=auth_hdrs,
         )
         assert st == 200 and parsed_reset and "result" in parsed_reset
         st, _, parsed_inc, _ = mcp_post(
@@ -334,6 +344,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "params": {"name": "blazium_agent_probe_increment", "arguments": {}},
             },
             session_id=sid,
+            extra_headers=auth_hdrs,
         )
         assert st == 200 and parsed_inc and "result" in parsed_inc
         st, _, parsed_val, _ = mcp_post(
@@ -345,6 +356,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "params": {"name": "blazium_agent_probe_value", "arguments": {}},
             },
             session_id=sid,
+            extra_headers=auth_hdrs,
         )
         assert st == 200
         val_obj = extract_tool_json(parsed_val)
@@ -352,7 +364,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
 
         # 4. JSON-RPC ID reuse across sessions AND within the same session
         print("[TEST] JSON-RPC ID reuse across sessions and within same session")
-        sid_b, _ = initialize_session(port, accept="application/json, text/event-stream")
+        sid_b, _ = initialize_session(port, accept="application/json, text/event-stream", extra_headers=auth_hdrs)
         for label, s in [("session A id=1", sid), ("session B id=1", sid_b), ("session A repeat id=1", sid)]:
             st, _, p, raw = mcp_post(
                 port,
@@ -363,6 +375,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                     "params": {"name": "blazium_get_project_info", "arguments": {}},
                 },
                 session_id=s,
+                extra_headers=auth_hdrs,
                 timeout=15.0,
             )
             assert st == 200 and p and "result" in p, f"ID reuse failed ({label}): {st} {raw!r}"
@@ -379,6 +392,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             },
             session_id=sid,
             accept="application/json",
+            extra_headers=auth_hdrs,
             timeout=15.0,
         )
         assert st == 200, f"Plain HTTP tools/call failed: {st} {raw_json!r}"
@@ -403,6 +417,8 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             f"Accept: application/json, text/event-stream\r\n"
             f"MCP-Session-Id: {sid}\r\n"
             f"MCP-Protocol-Version: 2025-03-26\r\n"
+            f"X-Client-Id: {cid}\r\n"
+            f"X-Client-Secret: {csec}\r\n"
             f"Content-Length: {len(disc_body)}\r\n"
             f"\r\n"
         ).encode("ascii") + disc_body
@@ -419,6 +435,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "params": {"name": "blazium_get_project_info", "arguments": {}},
             },
             session_id=sid,
+            extra_headers=auth_hdrs,
             timeout=15.0,
         )
         assert st == 200 and parsed_rec and "result" in parsed_rec, f"Post-disconnect recovery failed: {st} {raw_rec!r}"
@@ -433,6 +450,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "Accept": "text/event-stream",
                 "MCP-Session-Id": sid,
                 "MCP-Protocol-Version": "2025-03-26",
+                **auth_hdrs,
             },
         )
         resp = conn.getresponse()
@@ -448,6 +466,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
                 "MCP-Session-Id": sid,
                 "MCP-Protocol-Version": "2025-03-26",
                 "Last-Event-ID": "0",
+                **auth_hdrs,
             },
         )
         resp2 = conn2.getresponse()
@@ -467,7 +486,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             port,
             {"jsonrpc": "2.0", "id": 40, "method": "ping", "params": {}},
             session_id=sid,
-            extra_headers={"Origin": "https://evil.example"},
+            extra_headers={"Origin": "https://evil.example", **auth_hdrs},
         )
         assert evil_origin_st == 403, f"Untrusted Origin should return 403, got {evil_origin_st}"
 
@@ -501,17 +520,18 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             port,
             "DELETE",
             "/mcp",
-            headers={"MCP-Session-Id": sid_b, "Origin": "https://evil.example"},
+            headers={"MCP-Session-Id": sid_b, "Origin": "https://evil.example", **auth_hdrs},
         )
         assert del_bad_st == 403, f"DELETE /mcp with untrusted Origin should return 403, got {del_bad_st}"
 
-        del_ok_st, _, _ = http_request(port, "DELETE", "/mcp", headers={"MCP-Session-Id": sid_b})
+        del_ok_st, _, _ = http_request(port, "DELETE", "/mcp", headers={"MCP-Session-Id": sid_b, **auth_hdrs})
         assert del_ok_st in (200, 204), f"DELETE /mcp failed: {del_ok_st}"
 
         stale_st, _, _, _ = mcp_post(
             port,
             {"jsonrpc": "2.0", "id": 50, "method": "ping", "params": {}},
             session_id=sid_b,
+            extra_headers=auth_hdrs,
         )
         assert stale_st in (400, 404), f"Terminated session should be rejected (400/404), got {stale_st}"
 
@@ -519,7 +539,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
         print("[TEST] Legacy /sse + /message compatibility")
         sse_sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
         sse_sock.sendall(
-            f"GET /sse HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\n\r\n".encode("ascii")
+            f"GET /sse HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\nX-Client-Id: {cid}\r\nX-Client-Secret: {csec}\r\n\r\n".encode("ascii")
         )
         sse_buf = b""
         deadline = time.monotonic() + 5.0
@@ -542,7 +562,7 @@ def test_default_editor_flows(blazium_exe: Path, project_dir: Path) -> None:
             port,
             "POST",
             endpoint_path,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **auth_hdrs},
             body=json.dumps({"jsonrpc": "2.0", "id": 60, "method": "ping", "params": {}}),
         )
         assert msg_st in (200, 202), f"Legacy POST {endpoint_path} failed: {msg_st}"

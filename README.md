@@ -14,11 +14,21 @@ Recorded on 2026-12-19 with the released Blazium 0.9.83 editor for Windows (Godo
 
 > **Known issue:** On 0.9.83 the run crashes with an access violation in `test_catalog_sweep.gd` (`test_required_tools_refuse_empty_args_and_others_survive_hostile_payloads`, inside `execute_tool_direct`). The crash is in the engine module, not in this project, and is being followed up.
 
-Run the same tests yourself from this folder:
+Run the same tests yourself from this folder. The [Blazium CLI](https://blazium.app/download/cli) downloads the exact editor version and gives you its path, so you test on the same build as the recording:
 
 ```bash
-blazium --headless --path . -s run_tests.gd
+blazium-cli install 0.9.83
+"$(blazium-cli editors path 0.9.83)" --headless --path . -s run_tests.gd
 ```
+
+In PowerShell:
+
+```powershell
+blazium-cli install 0.9.83
+& (blazium-cli editors path 0.9.83) --headless --path . -s run_tests.gd
+```
+
+To try another build, install it by version number (`blazium-cli install <version>`) and pass that number to `editors path`. `blazium-cli editors` lists what you have installed.
 
 Read more: [MCP server on the Blazium blog](https://blazium.app/news/mcp-module).
 
